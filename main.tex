@@ -1,0 +1,107 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+
+\title{Compression-Induced Bias in Speech Deepfake Detection: Evaluating and Mitigating Bitrate Degradation in Frozen Wav2Vec2}
+
+\author{
+\IEEEauthorblockN{Dabeer Abbas Rao\IEEEauthorrefmark{1}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Department of Computer Science and Information Technology, NED University of Engineering \& Technology, Karachi, Pakistan}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Speech deepfake detectors often achieve strong performance on uncompressed audio, yet real-world sharing over social platforms and VoIP channels introduces aggressive lossy compression. We evaluate a 20-dimensional MFCC baseline and frozen \texttt{facebook/wav2vec2-base} embeddings with logistic regression on a balanced 2,000-file subset (1,600 train, 400 test) of the Fake-or-Real dataset across clean and MP3-compressed audio (64, 32, and 16 kbps). While frozen \texttt{wav2vec2-base} reaches 94.50\% accuracy on clean speech, 16 kbps MP3 compression reduces accuracy to 76.00\% and collapses Real-class recall from 91.50\% to 52.50\% (95 false positives). Training the linear classifier with compression-augmented embeddings recovers 16 kbps accuracy to 87.75\% and Real-class recall to 80.00\% (+27.50 pp) while retaining 93.75\% clean accuracy.
+\end{abstract}
+
+\begin{IEEEkeywords}
+audio deepfake detection, MP3 compression, wav2vec2, MFCC, robustness, data augmentation
+\end{IEEEkeywords}
+
+\section{Introduction}
+Synthetic speech generation has matured rapidly, making automated verification essential. However, evaluation benchmarks frequently assume clean PCM/WAV inputs. In practice, forwarded voice notes undergo low-bitrate codecs that strip high-frequency cues and alter frame-level representations. We study how lossy MP3 compression affects both spectral (MFCC) and self-supervised (\texttt{wav2vec2}) detectors, diagnose the resulting class-bias failure mode, and test compression-augmented training as a lightweight mitigation.
+
+\section{Related Work}
+Prior speech deepfake detection research has contrasted classical spectral descriptors---such as MFCCs and constant-Q cepstral features---against self-supervised speech encoders like \texttt{wav2vec 2.0}~\cite{baevski2020wavvec}, which capture rich contextual representations on clean corpora. However, real-world distribution shifts from codec mismatch, VoIP transcoding, and low-bitrate re-encoding remain a practical vulnerability that can alter decision boundaries and induce asymmetric error rates. Rather than proposing a heavy backbone redesign, this work focuses on quantifying bitrate-induced class drift and testing whether lightweight compression-aware linear probing recovers reliability.
+
+\section{Methodology}
+\subsection{Dataset and Splits}
+We sample up to 1,000 real and 1,000 fake clips from the Fake-or-Real dataset~\cite{reimao2019for} using a deterministic seed (42), split 80/20 with stratification (400 test samples: 200 Real, 200 Fake). Audio is loaded at 16 kHz mono up to 2.0 s.
+
+\subsection{Feature Extractors and Classifiers}
+\begin{itemize}
+    \item \textbf{MFCC Baseline:} 20-dimensional mean-pooled MFCC features (\texttt{n\_mfcc=20}, temporal mean across frames) paired with L2-regularized logistic regression (\texttt{max\_iter=1000}).
+    \item \textbf{Self-Supervised Embeddings:} Mean-pooled last hidden states from frozen \texttt{facebook/wav2vec2-base} paired with logistic regression.
+\end{itemize}
+
+\subsection{Compression and Augmentation Protocol}
+Using FFmpeg, test audio is transcoded to mono 16 kHz MP3 at 64 kbps, 32 kbps, and 16 kbps. For mitigation, each training clip's embedding is extracted once after deterministically sampling a condition from $\{\text{Clean}, 64\text{k}, 32\text{k}, 16\text{k}\}$ (seed 42), preserving the balanced 1,600-sample split (800 Real, 800 Fake). Because logistic regression optimizes a convex objective directly on cached embeddings via L-BFGS (\texttt{max\_iter=1000}) rather than multi-epoch neural training, no per-epoch resampling is performed.
+
+\section{Results and Error Analysis}
+Overall accuracy decreases monotonically with bitrate for both models, and frozen \texttt{wav2vec2-base} outperforms MFCC across every condition. However, MFCC Real-class recall is non-monotonic at 16 kbps (rising from 64.50\% at 32 kbps to 73.00\% at 16 kbps), reflecting a shift toward predicting Real under severe spectral loss rather than uniform degradation. By contrast, frozen \texttt{wav2vec2-base} exhibits severe fake-biased drift: at 16 kbps, Fake recall reaches 0.9950 (199/200) while Real recall collapses to 0.5250 (105/200), producing 95 false positives.
+
+\begin{table*}[!t]
+\centering
+\caption{Bitrate degradation across MP3 compression levels (400-sample test split).}
+\label{tab:bitrate_degradation}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{MFCC + LogReg} & \multicolumn{3}{c}{\texttt{wav2vec2-base} (Frozen)} \\
+Condition & Acc (\%) & Macro F1 & Real Rec (\%) & Acc (\%) & Macro F1 & Real Rec (\%) \\
+\midrule
+Clean & 78.75 & 0.7872 & 75.00 & 94.50 & 0.9450 & 91.50 \\
+64k MP3 & 77.50 & 0.7737 & 70.00 & 92.75 & 0.9273 & 87.50 \\
+32k MP3 & 75.50 & 0.7520 & 64.50 & 87.50 & 0.8730 & 75.00 \\
+16k MP3 & 71.50 & 0.7149 & 73.00 & 76.00 & 0.7460 & 52.50 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Mitigation: Compression Augmentation}
+Compression-augmented training substantially narrows the domain gap without modifying the frozen backbone. At 16 kbps MP3, false positives drop from 95 to 40 ($\text{TN}=160$, $\text{FP}=40$, $\text{FN}=9$, $\text{TP}=191$), while clean accuracy changes by only $-0.75$ pp.
+
+\begin{table*}[!t]
+\centering
+\caption{Before vs.\ after compression augmentation on frozen \texttt{wav2vec2-base}.}
+\label{tab:aug_recovery}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Clean-Trained} & \multicolumn{3}{c}{MP3-Aug.} \\
+Condition & Acc (\%) & Macro F1 & Real Rec (\%) & Acc (\%) & Macro F1 & Real Rec (\%) \\
+\midrule
+Clean & 94.50 & 0.9450 & 91.50 & 93.75 & 0.9375 & 92.50 \\
+64k MP3 & 92.75 & 0.9273 & 87.50 & 92.75 & 0.9274 & 89.50 \\
+32k MP3 & 87.50 & 0.8730 & 75.00 & 91.25 & 0.9122 & 85.00 \\
+16k MP3 & 76.00 & 0.7460 & 52.50 & 87.75 & 0.8768 & 80.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.48\textwidth]{bitrate_degradation_curve.png}\hfill
+\includegraphics[width=0.48\textwidth]{augmentation_recovery.png}
+\caption{Left: overall accuracy and Real-class recall across MP3 bitrates. Right: recovery after compression-augmented training.}
+\label{fig:results_combined}
+\end{figure*}
+
+\section{Limitations and Future Work}
+This study evaluates a 2,000-clip subset (400 test samples) under a single random seed (42) without confidence intervals or significance tests, uses a single codec family (MP3) rather than Opus, AAC, or VoIP codecs (e.g., AMR-WB), restricts evaluation to Fake-or-Real rather than cross-corpus benchmarks such as ASVspoof~\cite{yamagishi2021asvspoof}, and probes a frozen backbone instead of end-to-end fine-tuning. Addressing these axes---alongside multi-seed runs and paired statistical tests---is left for future work.
+
+\section{Conclusion}
+Lossy MP3 compression can turn a high-accuracy speech deepfake detector into a heavily fake-biased classifier. Simple compression-aware training restores most of the lost reliability at low bitrates with negligible clean-speech trade-off.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
