@@ -18,7 +18,6 @@ Evaluating and mitigating MP3 bitrate degradation (64, 32, and 16 kbps) in froze
 - `notebook/` — Colab experiment snapshot
 
 ## Citation (Preprint / Technical Report — Not Peer-Reviewed)
-```bibtex
 @misc{rao2026compression,
   author       = {Rao, Dabeer Abbas},
   title        = {Compression-Induced Bias in Speech Deepfake Detection: Evaluating and Mitigating Bitrate Degradation in Frozen Wav2Vec2},
@@ -26,5 +25,5 @@ Evaluating and mitigating MP3 bitrate degradation (64, 32, and 16 kbps) in froze
   publisher    = {Zenodo},
   version      = {v1},
   doi          = {10.5281/zenodo.25422750},
-  url          = {[https://doi.org/10.5281/zenodo.25422750](https://doi.org/10.5281/zenodo.25422750)}
+  url          = {https://doi.org/10.5281/zenodo.25422750}
 }
